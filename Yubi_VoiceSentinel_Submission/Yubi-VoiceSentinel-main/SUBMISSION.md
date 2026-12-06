@@ -1,7 +1,7 @@
 Submission Header: Problem 4 – AI Voice Agent Safety & Invariant Verification
-Candidate Name: [Your Full Name]
-Institution & Roll Identifier: [Your College Name | Roll Number]
-GitHub Repository Link: [Your Public GitHub URL]
+Candidate Name: [Akana Subrahmanyam]
+Institution & Roll Identifier: [Vellore Institute of Technology - AP | 23BCE9333]
+GitHub Repository Link: [https://github.com/subrahmanyam9333/YUBI_Assignment]
 Target Commit Hash: [Exact 7-to-40 char SHA before Sunday 5:00 PM IST]
 
 ## 1. Problem Definition
