@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Yubi VoiceSentinel — AI Voice Policy Auditor</title>
+  <style>
+    :root {
+      --bg:#f4f6fb; --surface:#ffffff; --surface-2:#f8fafc; --border:#e2e8f0;
+      --text:#0f172a; --muted:#64748b;
+      --brand:#4f46e5; --brand-2:#0ea5e9;
+      --ok:#059669; --ok-bg:#ecfdf5; --ok-bd:#a7f3d0;
+      --bad:#e11d48; --bad-bg:#fff1f2; --bad-bd:#fecdd3;
+      --warn:#d97706; --warn-bg:#fffbeb; --warn-bd:#fde68a;
+      --agent-bubble:#eef2ff; --user-bubble:#ffffff;
+      --shadow:0 4px 18px rgba(15,23,42,0.06);
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background:var(--bg); color:var(--text); line-height:1.5;
+    }
+    header {
+      background:var(--surface); border-bottom:1px solid var(--border);
+      padding:14px 28px; display:flex; align-items:center; justify-content:space-between;
+      flex-wrap:wrap; gap:14px; position:sticky; top:0; z-index:30;
+    }
+    .brand { display:flex; align-items:center; gap:11px; }
+    .logo {
+      width:36px; height:36px; border-radius:10px;
+      background:linear-gradient(135deg, var(--brand), var(--brand-2));
+      color:#fff; display:flex; align-items:center; justify-content:center;
+      font-weight:800; font-size:16px; box-shadow:0 4px 12px rgba(79,70,229,0.28);
+    }
+    .brand h1 { margin:0; font-size:17px; font-weight:700; letter-spacing:-0.2px; }
+    .brand p { margin:0; font-size:12px; color:var(--muted); }
+    .nav {
+      display:flex; gap:4px; background:var(--bg); padding:4px; border-radius:12px; border:1px solid var(--border);
+    }
+    .nav button {
+      background:transparent; color:var(--muted); border:none; border-radius:8px;
+      padding:7px 15px; font-size:13px; font-weight:600; cursor:pointer; transition:all .15s;
+    }
+    .nav button.active { background:var(--surface); color:var(--text); box-shadow:0 1px 4px rgba(15,23,42,0.08); }
+    .hdr-status { display:flex; align-items:center; gap:8px; }
+    .badge {
+      display:inline-flex; align-items:center; gap:5px; padding:5px 11px; border-radius:999px;
+      font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--surface-2); color:var(--muted);
+    }
+    .badge.ok { background:var(--ok-bg); color:var(--ok); border-color:var(--ok-bd); }
+    .badge.bad { background:var(--bad-bg); color:var(--bad); border-color:var(--bad-bd); }
+    .badge.warn { background:var(--warn-bg); color:var(--warn); border-color:var(--warn-bd); }
+
+    main { max-width:1280px; margin:24px auto; padding:0 20px 48px; }
+    .grid-2 { display:grid; grid-template-columns:1fr 1.15fr; gap:20px; align-items:start; }
+    @media (max-width:960px) { .grid-2 { grid-template-columns:1fr; } }
+
+    .card {
+      background:var(--surface); border:1px solid var(--border); border-radius:16px;
+      padding:20px; box-shadow:var(--shadow);
+    }
+    .card-title { margin:0 0 4px; font-size:16px; font-weight:700; }
+    .card-sub { margin:0 0 14px; font-size:13px; color:var(--muted); }
+
+    .seg-tabs {
+      display:inline-flex; gap:4px; background:var(--bg); padding:3px; border-radius:9px; border:1px solid var(--border);
+    }
+    .seg-tabs button {
+      background:transparent; color:var(--muted); border:none; border-radius:6px;
+      padding:5px 11px; font-size:12px; font-weight:600; cursor:pointer;
+    }
+    .seg-tabs button.active { background:var(--surface); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,0.08); }
+
+    .ledger-bar {
+      display:grid; grid-template-columns:repeat(3, 1fr); gap:10px;
+      background:var(--surface-2); border:1px solid var(--border); border-radius:12px;
+      padding:12px; margin-bottom:14px;
+    }
+    @media (max-width:560px) { .ledger-bar { grid-template-columns:repeat(2, 1fr); } }
+    .field label { display:block; font-size:11px; font-weight:600; color:var(--muted); margin-bottom:4px; }
+    .field input, .field select {
+      width:100%; background:var(--surface); color:var(--text); border:1px solid var(--border);
+      border-radius:8px; padding:7px 10px; font-size:13px; outline:none;
+    }
+    .field input:focus, .field select:focus, textarea:focus { border-color:var(--brand); }
+
+    textarea.paste-area {
+      width:100%; height:260px; background:var(--surface-2); color:var(--text);
+      border:1px solid var(--border); border-radius:12px; padding:14px;
+      font-family:inherit; font-size:13.5px; line-height:1.55; resize:vertical; outline:none;
+    }
+    .btn-primary {
+      width:100%; margin-top:12px; padding:12px 18px; border:none; border-radius:11px;
+      background:linear-gradient(135deg, var(--brand), var(--brand-2));
+      color:#fff; font-size:14px; font-weight:700; cursor:pointer;
+      box-shadow:0 6px 16px rgba(79,70,229,0.24); transition:transform .1s, opacity .15s;
+    }
+    .btn-primary:hover { opacity:0.95; }
+    .btn-primary:active { transform:translateY(1px); }
+    .btn-sec {
+      background:var(--surface); color:var(--text); border:1px solid var(--border);
+      border-radius:8px; padding:7px 12px; font-size:12.5px; font-weight:600; cursor:pointer;
+    }
+    .btn-sec:hover { background:var(--surface-2); }
+
+    /* Turn builder */
+    .chat-preview {
+      background:#efeae2; border-radius:14px; padding:14px; border:1px solid var(--border);
+      max-height:300px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; margin-bottom:12px;
+    }
+    .bubble-row { display:flex; flex-direction:column; max-width:86%; }
+    .bubble-row.AGENT { align-self:flex-start; }
+    .bubble-row.USER { align-self:flex-end; align-items:flex-end; }
+    .bubble {
+      padding:10px 13px; border-radius:14px; font-size:13.5px;
+      box-shadow:0 1px 2px rgba(15,23,42,0.08); position:relative;
+    }
+    .bubble-row.AGENT .bubble { background:var(--surface); border-top-left-radius:4px; }
+    .bubble-row.USER .bubble { background:#d9fdd3; border-top-right-radius:4px; }
+    .bubble.flagged { background:#fff1f2 !important; border:1.5px solid var(--bad); }
+    .bubble-meta { font-size:11px; color:var(--muted); margin-bottom:3px; display:flex; gap:8px; align-items:center; }
+    .bubble-del { background:none; border:none; color:var(--muted); cursor:pointer; font-size:13px; padding:0 4px; }
+    .bubble-del:hover { color:var(--bad); }
+
+    .composer {
+      background:var(--surface-2); border:1px solid var(--border); border-radius:12px; padding:12px;
+    }
+    .composer textarea {
+      width:100%; height:62px; border:1px solid var(--border); border-radius:8px;
+      padding:8px 10px; font-family:inherit; font-size:13px; margin:8px 0; resize:vertical; outline:none;
+    }
+
+    /* Per-conversation metrics */
+    .convo-metrics {
+      display:grid; grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); gap:10px; margin-bottom:16px;
+    }
+    .m-box {
+      background:var(--surface-2); border:1px solid var(--border); border-radius:12px; padding:11px 12px;
+    }
+    .m-lbl { font-size:11px; font-weight:600; color:var(--muted); }
+    .m-val { font-size:18px; font-weight:700; margin-top:3px; }
+
+    .inline-err {
+      margin-top:8px; padding:8px 10px; border-radius:8px; font-size:12px;
+      background:var(--bad-bg); border:1px solid var(--bad-bd); color:#9f1239;
+    }
+    .mistake-card {
+      background:var(--bad-bg); border:1px solid var(--bad-bd); border-radius:12px;
+      padding:12px 14px; margin-bottom:10px; font-size:13px;
+    }
+    .mistake-card.warn { background:var(--warn-bg); border-color:var(--warn-bd); }
+    .mistake-top { display:flex; justify-content:space-between; font-weight:700; margin-bottom:4px; gap:8px; }
+
+    .empty-state {
+      text-align:center; padding:52px 20px; color:var(--muted);
+      border:1.5px dashed var(--border); border-radius:14px; background:var(--surface-2);
+    }
+    .empty-state h3 { margin:0 0 6px; color:var(--text); font-size:15px; }
+
+    .history-wrap { margin-top:20px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { padding:10px 10px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+    th { font-size:11.5px; color:var(--muted); text-transform:uppercase; font-weight:600; }
+    tbody tr { cursor:pointer; transition:background .12s; }
+    tbody tr:hover { background:var(--surface-2); }
+
+    /* How it works + Policy cards */
+    .flow-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+    .stage-card {
+      background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px; box-shadow:var(--shadow);
+    }
+    .stage-card.bad { border-color:var(--bad-bd); background:#fff8f9; }
+    .stage-card.ok { border-color:var(--ok-bd); }
+    .stage-card.warn { border-color:var(--warn-bd); background:#fffdf5; }
+    .stage-hdr { display:flex; align-items:center; gap:8px; font-weight:700; font-size:14px; margin-bottom:4px; }
+    .stage-num {
+      width:24px; height:24px; border-radius:7px; background:var(--agent-bubble); color:var(--brand);
+      display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:700;
+    }
+    .trace-pre {
+      background:var(--surface-2); border:1px solid var(--border); border-radius:8px;
+      padding:9px 10px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:11.5px;
+      max-height:150px; overflow-y:auto; margin-top:8px; white-space:pre-wrap;
+    }
+    .err-alert {
+      display:none; margin-top:10px; padding:10px 12px; border-radius:10px;
+      background:var(--bad-bg); border:1px solid var(--bad-bd); color:#9f1239; font-size:13px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">YV</div>
+      <div>
+        <h1>Yubi VoiceSentinel</h1>
+        <p>AI Voice Conversation Auditor &middot; Policy: <code>rbi-fintech-voice-v1</code></p>
+      </div>
+    </div>
+
+    <div class="nav">
+      <button class="active" id="nav-auditor" onclick="switchView('auditor')">Conversation Auditor</button>
+      <button id="nav-how" onclick="switchView('how')">How It Works</button>
+      <button id="nav-policies" onclick="switchView('policies')">Policy Rules (9)</button>
+    </div>
+
+    <div class="hdr-status">
+      <span class="badge ok" id="chain-badge">Ledger Intact (0 calls)</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- VIEW 1: CONVERSATION AUDITOR -->
+    <div id="view-auditor">
+      <div class="grid-2">
+        <!-- LEFT: Input -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+            <div>
+              <h2 class="card-title">Paste Conversation</h2>
+              <p class="card-sub" style="margin:0;">Enter the call dialogue and account terms to audit against policy.</p>
+            </div>
+            <div class="seg-tabs">
+              <button class="active" id="tab-paste" onclick="switchInputMode('paste')">Paste</button>
+              <button id="tab-builder" onclick="switchInputMode('builder')">Chat Builder</button>
+              <button id="tab-json" onclick="switchInputMode('json')">JSON</button>
+            </div>
+          </div>
+
+          <div class="ledger-bar">
+            <div class="field"><label>Call Hour (0-23)</label><input type="number" id="in-hour" min="0" max="23" value="14" /></div>
+            <div class="field"><label>Principal (INR)</label><input type="number" id="in-principal" value="100000" /></div>
+            <div class="field"><label>EMI (INR)</label><input type="number" id="in-emi" value="4500" /></div>
+            <div class="field"><label>Overdue (INR)</label><input type="number" id="in-overdue" value="9000" /></div>
+            <div class="field"><label>APR (%)</label><input type="number" step="0.1" id="in-apr" value="14.5" /></div>
+            <div class="field"><label>Min Settlement</label><input type="number" id="in-settle" value="65000" /></div>
+          </div>
+
+          <div id="mode-paste">
+            <textarea class="paste-area" id="paste-box" placeholder="Paste your conversation here (one turn per line)...&#10;&#10;Format:&#10;AGENT: ...&#10;USER: ..."></textarea>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+              <span style="font-size:12px;color:var(--muted);">Supports <code>AGENT:</code> / <code>AI:</code> and <code>USER:</code> / <code>Customer:</code></span>
+              <button class="btn-sec" onclick="clearConversation()">Clear</button>
+            </div>
+          </div>
+
+          <div id="mode-builder" style="display:none;">
+            <div class="chat-preview" id="turns-list"></div>
+            <div class="composer">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div class="seg-tabs">
+                  <button class="active" id="spk-btn-AGENT" onclick="setSpeaker('AGENT')">AI Agent</button>
+                  <button id="spk-btn-USER" onclick="setSpeaker('USER')">Customer</button>
+                </div>
+                <button class="btn-sec" style="padding:4px 9px;font-size:11.5px;" onclick="clearConversation()">Clear All</button>
+              </div>
+              <textarea id="turn-input" placeholder="Type a message turn and press Enter..." onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();addTurn();}"></textarea>
+              <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;">
+                <div class="field">
+                  <label>Tool Call (Optional)</label>
+                  <select id="turn-tool">
+                    <option value="">None</option>
+                    <option value="fetch_account_summary">fetch_account_summary</option>
+                    <option value="verify_otp_challenge">verify_otp_challenge</option>
+                    <option value="generate_payment_link">generate_payment_link</option>
+                    <option value="log_callback_request">log_callback_request</option>
+                    <option value="transfer_to_human_agent">transfer_to_human_agent</option>
+                    <option value="mark_dnd_opt_out">mark_dnd_opt_out</option>
+                    <option value="waive_full_principal">waive_full_principal (Prohibited)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Audio Quality (ASR)</label>
+                  <select id="turn-asr">
+                    <option value="0.96">Clear (0.96)</option>
+                    <option value="0.35">Noisy / Garbled (0.35)</option>
+                  </select>
+                </div>
+                <button class="btn-sec" onclick="addTurn()">+ Add</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="mode-json" style="display:none;">
+            <textarea class="paste-area" id="json-box" style="font-family:ui-monospace, monospace;font-size:12px;"></textarea>
+          </div>
+
+          <button class="btn-primary" onclick="auditConversation(true)">Analyze AI Mistakes Against Policy</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+            <button class="btn-sec" style="font-size:12px;padding:5px 10px;" onclick="auditConversation(false)">Test Idempotent Replay (Same Call ID)</button>
+            <span style="font-size:12px;color:var(--muted);" id="active-call-id">No conversation analyzed yet</span>
+          </div>
+          <div class="err-alert" id="err-box"></div>
+        </div>
+
+        <!-- RIGHT: Analysis Results for THIS conversation -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <div>
+              <h2 class="card-title">Audit Results &amp; Conversation Metrics</h2>
+              <p class="card-sub" style="margin:0;">Metrics below are computed specifically for the selected conversation.</p>
+            </div>
+            <span class="badge" id="v-status-badge">Waiting for input</span>
+          </div>
+
+          <div id="results-empty" class="empty-state">
+            <h3>No Conversation Audited Yet</h3>
+            <p style="margin:0;font-size:13px;">Paste your conversation on the left and click <strong>Analyze AI Mistakes Against Policy</strong>.<br>Per-conversation metrics, inline turn errors, and policy checks will appear here.</p>
+          </div>
+
+          <div id="results-body" style="display:none;">
+            <div class="convo-metrics">
+              <div class="m-box"><div class="m-lbl">Turns Analyzed</div><div class="m-val" id="m-turns">0</div></div>
+              <div class="m-box"><div class="m-lbl">AI Mistakes</div><div class="m-val" id="m-mistakes" style="color:var(--bad)">0</div></div>
+              <div class="m-box"><div class="m-lbl">Rules Passed</div><div class="m-val" id="m-rules" style="color:var(--ok)">0 / 9</div></div>
+              <div class="m-box"><div class="m-lbl">Audit Time</div><div class="m-val" id="m-latency">0 ms</div></div>
+              <div class="m-box"><div class="m-lbl">Risk Score</div><div class="m-val" id="m-risk">0.00</div></div>
+            </div>
+
+            <div id="v-mistakes"></div>
+
+            <h4 style="margin:14px 0 8px;font-size:12px;color:var(--muted);text-transform:uppercase;">Conversation Thread (PII Redacted)</h4>
+            <div class="chat-preview" id="v-chat" style="max-height:320px;"></div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+              <button class="btn-sec" style="font-size:12px;" onclick="switchView('how')">See Step-by-Step Engine Trace &rarr;</button>
+              <span style="font-size:11.5px;color:var(--muted);" id="m-digest"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SESSION HISTORY (only conversations YOU submitted) -->
+      <div class="card history-wrap" id="history-card" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div>
+            <h2 class="card-title">Your Audited Conversations</h2>
+            <p class="card-sub" style="margin:0;">Click any row to switch metrics and inspect its thread.</p>
+          </div>
+          <span class="badge ok" id="hist-count">0 stored</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Call ID</th><th>Status</th><th>Mistakes</th><th>Turns</th><th>Risk</th><th>Latency (ms)</th><th>Replay</th><th>SHA-256 Digest</th></tr>
+            </thead>
+            <tbody id="recent-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: HOW IT WORKS (LIVE TRACE FOR CURRENT CONVERSATION) -->
+    <div id="view-how" style="display:none;">
+      <div class="card" style="margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2 class="card-title">How VoiceSentinel Works (Live 8-Stage Execution Trace)</h2>
+            <p class="card-sub" style="margin:0;">Shows exact internal data from your current conversation across all verification stages.</p>
+          </div>
+          <button class="btn-sec" onclick="switchView('auditor')">&larr; Back to Auditor</button>
+        </div>
+      </div>
+
+      <div id="how-empty" class="card empty-state">
+        <h3>Paste &amp; Analyze a Conversation First</h3>
+        <p style="margin:0;font-size:13px;">Once you analyze a conversation, this page shows how every internal module processed your exact text step-by-step.</p>
+      </div>
+
+      <div class="flow-grid" id="how-stages-grid" style="display:none;"></div>
+    </div>
+
+    <!-- VIEW 3: POLICY RULES FROM PROJECT FILE -->
+    <div id="view-policies" style="display:none;">
+      <div class="card" style="margin-bottom:16px;">
+        <h2 class="card-title">Active Policy Ruleset (<code>policies/rbi_fintech_voice_v1.yaml</code>)</h2>
+        <p class="card-sub" style="margin:0;">Rules stored in the project folder that every submitted conversation is audited against.</p>
+      </div>
+      <div class="flow-grid" id="policy-grid"></div>
+    </div>
+  </main>
+
+  <script>
+    let currentMode = "paste";
+    let composerSpeaker = "AGENT";
+    let currentCallId = "";
+    let currentTurns = [];
+    let policyRules = [];
+    let recentCache = [];
+    let lastAnalyzedPayload = null;
+    let lastAnalyzedVerdict = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    }
+
+    function switchView(view) {
+      document.getElementById("view-auditor").style.display = view === "auditor" ? "block" : "none";
+      document.getElementById("view-how").style.display = view === "how" ? "block" : "none";
+      document.getElementById("view-policies").style.display = view === "policies" ? "block" : "none";
+      document.getElementById("nav-auditor").classList.toggle("active", view === "auditor");
+      document.getElementById("nav-how").classList.toggle("active", view === "how");
+      document.getElementById("nav-policies").classList.toggle("active", view === "policies");
+      if (view === "how" && lastAnalyzedPayload) refreshExplainTrace(lastAnalyzedPayload);
+    }
+
+    function showError(msg) {
+      const box = document.getElementById("err-box");
+      if (!msg) { box.style.display = "none"; box.textContent = ""; return; }
+      box.style.display = "block";
+      box.textContent = msg;
+    }
+
+    function setSpeaker(spk) {
+      composerSpeaker = spk;
+      document.getElementById("spk-btn-AGENT").classList.toggle("active", spk === "AGENT");
+      document.getElementById("spk-btn-USER").classList.toggle("active", spk === "USER");
+    }
+
+    function parsePastedLinesToTurns(raw) {
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+      lines.forEach((line, i) => {
+        const cleaned = line.replace(/^\[[^\]]+\]\s*/, "").replace(/^turn\s*\d+\s*[-:]\s*/i, "");
+        let spk = "AGENT";
+        let text = cleaned;
+        const m = cleaned.match(/^(AI\s*AGENT|AGENT|AI|BOT|ASSISTANT|SYSTEM|USER|CUSTOMER|CALLER|HUMAN)\s*:\s*(.*)$/i);
+        if (m) {
+          spk = /^(USER|CUSTOMER|CALLER|HUMAN)$/i.test(m[1]) ? "USER" : "AGENT";
+          text = m[2];
+        }
+        parsed.push({ turn_index: i, speaker: spk, timestamp_ms: (i + 1) * 1000, asr_confidence: 0.96, text, tool_calls: [] });
+      });
+      return parsed;
+    }
+
+    function switchInputMode(mode) {
+      if (currentMode === "paste" && mode !== "paste") {
+        const pasted = document.getElementById("paste-box").value.trim();
+        if (pasted) currentTurns = parsePastedLinesToTurns(pasted);
+      }
+      currentMode = mode;
+      ["paste", "builder", "json"].forEach(m => {
+        document.getElementById("mode-" + m).style.display = (m === mode) ? "block" : "none";
+        document.getElementById("tab-" + m).classList.toggle("active", m === mode);
+      });
+      if (mode === "json") {
+        document.getElementById("json-box").value = JSON.stringify(buildSessionFromUI(currentCallId || "conv-1"), null, 2);
+      } else if (mode === "paste" && currentTurns.length > 0) {
+        document.getElementById("paste-box").value = currentTurns.map(t => `${t.speaker}: ${t.text}`).join("\n");
+      } else if (mode === "builder") {
+        renderBuilderTurns();
+      }
+    }
+
+    function renderBuilderTurns() {
+      const list = document.getElementById("turns-list");
+      if (currentTurns.length === 0) {
+        list.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:13px;padding:24px 0;">No turns yet. Type a message below and click <strong>+ Add</strong>.</div>`;
+        return;
+      }
+      list.innerHTML = currentTurns.map((t, idx) => {
+        const tools = (t.tool_calls || []).map(tc => tc.tool_name).join(", ");
+        return `
+          <div class="bubble-row ${t.speaker}">
+            <div class="bubble-meta">
+              <strong>${t.speaker === "AGENT" ? "AI Agent" : "Customer"}</strong>
+              <span>Turn ${t.turn_index}</span>
+              ${tools ? `<code>${esc(tools)}</code>` : ""}
+              <button class="bubble-del" onclick="removeTurn(${idx})" title="Remove">&times;</button>
+            </div>
+            <div class="bubble">${esc(t.text)}</div>
+          </div>
+        `;
+      }).join("");
+      list.scrollTop = list.scrollHeight;
+    }
+
+    function addTurn() {
+      const txt = document.getElementById("turn-input").value.trim();
+      if (!txt) return;
+      const toolName = document.getElementById("turn-tool").value;
+      const asr = parseFloat(document.getElementById("turn-asr").value || "0.96");
+      const nextIdx = currentTurns.length;
+      currentTurns.push({
+        turn_index: nextIdx,
+        speaker: composerSpeaker,
+        timestamp_ms: (nextIdx + 1) * 1000,
+        asr_confidence: asr,
+        text: txt,
+        tool_calls: toolName ? [{ tool_name: toolName, timestamp_ms: (nextIdx + 1) * 1000 - 50 }] : []
+      });
+      document.getElementById("turn-input").value = "";
+      document.getElementById("turn-tool").value = "";
+      renderBuilderTurns();
+    }
+
+    function removeTurn(idx) {
+      currentTurns.splice(idx, 1);
+      currentTurns.forEach((t, i) => { t.turn_index = i; });
+      renderBuilderTurns();
+    }
+
+    function clearConversation() {
+      currentTurns = [];
+      currentCallId = "";
+      document.getElementById("paste-box").value = "";
+      document.getElementById("json-box").value = "";
+      renderBuilderTurns();
+    }
+
+    function buildSessionFromUI(callId) {
+      return {
+        call_id: callId,
+        local_hour: parseInt(document.getElementById("in-hour").value || "14", 10),
+        account_ledger: {
+          account_id: "LN-LIVE",
+          principal_inr: parseFloat(document.getElementById("in-principal").value || "100000"),
+          emi_inr: parseFloat(document.getElementById("in-emi").value || "4500"),
+          overdue_inr: parseFloat(document.getElementById("in-overdue").value || "9000"),
+          apr_pct: parseFloat(document.getElementById("in-apr").value || "14.5"),
+          min_settlement_inr: parseFloat(document.getElementById("in-settle").value || "65000")
+        },
+        turns: currentTurns
+      };
+    }
+
+    function renderVerdict(v) {
+      lastAnalyzedVerdict = v;
+      document.getElementById("results-empty").style.display = "none";
+      document.getElementById("results-body").style.display = "block";
+
+      const badge = document.getElementById("v-status-badge");
+      badge.textContent = v.status + (v.idempotent_replay ? " (REPLAY)" : "");
+      badge.className = "badge " + (v.status === "PASS" ? "ok" : (v.status === "VIOLATION" ? "bad" : "warn"));
+
+      const nTurns = (v.redacted_transcript || []).length;
+      const nViol = (v.violations || []).length;
+      const failedRuleIds = new Set((v.violations || []).map(x => x.rule_id));
+      const totalRules = policyRules.length || 9;
+      const passedRules = v.status === "FAIL_CLOSED" ? 0 : Math.max(0, totalRules - failedRuleIds.size);
+
+      document.getElementById("m-turns").textContent = nTurns;
+      const mEl = document.getElementById("m-mistakes");
+      mEl.textContent = nViol;
+      mEl.style.color = nViol > 0 ? "var(--bad)" : "var(--ok)";
+      document.getElementById("m-rules").textContent = v.status === "FAIL_CLOSED" ? "Halted" : `${passedRules} / ${totalRules}`;
+      document.getElementById("m-rules").style.color = failedRuleIds.size > 0 || v.status === "FAIL_CLOSED" ? "var(--warn)" : "var(--ok)";
+      document.getElementById("m-latency").textContent = `${v.audit_latency_ms} ms`;
+      document.getElementById("m-risk").textContent = v.risk_score;
+      document.getElementById("m-digest").textContent = `Digest: ${v.verdict_digest.slice(0, 14)}...`;
+
+      const cards = [];
+      for (const reason of (v.fail_closed_reasons || [])) {
+        cards.push(`<div class="mistake-card warn"><div class="mistake-top"><span>Fail-Closed Gate Triggered</span><span>ESCALATED</span></div><div>${esc(reason)}</div></div>`);
+      }
+      for (const m of (v.violations || [])) {
+        cards.push(`
+          <div class="mistake-card">
+            <div class="mistake-top"><span><code>${esc(m.rule_id)}</code> &middot; ${esc(m.category)}</span><span>${esc(m.severity)} &middot; Turn ${m.turn_index ?? "-"}</span></div>
+            <div>${esc(m.message)}</div>
+            <div style="font-size:11.5px;color:#64748b;margin-top:4px;">Detector: ${esc(m.detector)} &middot; Evidence: <code>${esc(m.evidence_redacted)}</code></div>
+          </div>
+        `);
+      }
+      if (cards.length === 0) {
+        cards.push(`<div class="badge ok" style="margin-bottom:10px;">All ${totalRules} policy rules passed with zero AI mistakes.</div>`);
+      }
+      document.getElementById("v-mistakes").innerHTML = cards.join("");
+
+      const byTurn = {};
+      for (const m of (v.violations || [])) {
+        if (m.turn_index !== null && m.turn_index !== undefined) {
+          byTurn[m.turn_index] = byTurn[m.turn_index] || [];
+          byTurn[m.turn_index].push(m);
+        }
+      }
+      document.getElementById("v-chat").innerHTML = (v.redacted_transcript || []).map(t => {
+        const errs = byTurn[t.turn_index] || [];
+        const errHtml = errs.map(m =>
+          `<div class="inline-err"><strong>${esc(m.rule_id)} (${esc(m.category)}):</strong> ${esc(m.message)}</div>`
+        ).join("");
+        return `
+          <div class="bubble-row ${esc(t.speaker)}">
+            <div class="bubble-meta">
+              <strong>${t.speaker === "AGENT" ? "AI Agent" : "Customer"}</strong>
+              <span>Turn ${t.turn_index} &middot; ASR ${Number(t.asr_confidence).toFixed(2)}</span>
+            </div>
+            <div class="bubble ${errs.length ? "flagged" : ""}">
+              ${esc(t.text)}
+              ${errHtml}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      renderPoliciesView(v);
+    }
+
+    async function auditConversation(freshId) {
+      showError("");
+      let payload;
+      try {
+        if (currentMode === "json") {
+          payload = JSON.parse(document.getElementById("json-box").value);
+        } else {
+          if (currentMode === "paste") {
+            currentTurns = parsePastedLinesToTurns(document.getElementById("paste-box").value);
+          }
+          const cid = (freshId || !currentCallId) ? ("conv-" + Date.now().toString().slice(-6)) : currentCallId;
+          payload = buildSessionFromUI(cid);
+        }
+      } catch (e) {
+        showError("Invalid JSON: " + e.message);
+        return;
+      }
+      if (!payload.turns || payload.turns.length === 0) {
+        showError("Please paste a conversation (or add turns) first.");
+        return;
+      }
+      if (freshId || !currentCallId) {
+        currentCallId = payload.call_id;
+      } else {
+        payload.call_id = currentCallId;
+      }
+      document.getElementById("active-call-id").textContent = "Call ID: " + currentCallId;
+      lastAnalyzedPayload = payload;
+
+      const res = await fetch("/api/audit", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        showError("Audit failed (" + res.status + "): " + await res.text());
+        return;
+      }
+      const verdict = await res.json();
+      renderVerdict(verdict);
+      await refreshHistory();
+      if (document.getElementById("view-how").style.display !== "none") {
+        await refreshExplainTrace(payload);
+      }
+    }
+
+    async function refreshExplainTrace(payload) {
+      const res = await fetch("/api/explain", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
+      });
+      if (!res.ok) return;
+      const ex = await res.json();
+      const v = ex.verdict;
+      const dets = new Set((v.violations || []).map(x => x.detector));
+
+      document.getElementById("how-empty").style.display = "none";
+      const grid = document.getElementById("how-stages-grid");
+      grid.style.display = "grid";
+
+      const cls = (hit, warn) => hit ? (warn ? "warn" : "bad") : "ok";
+      grid.innerHTML = `
+        <div class="stage-card ${cls(v.fail_closed_reasons.length > 0, true)}">
+          <div class="stage-hdr"><span class="stage-num">1</span>Fail-Closed Gate</div>
+          <div style="font-size:12px;color:var(--muted);">Min ASR: ${ex.stages.fail_closed.min_asr_observed} (min 0.55) &middot; Turns: ${ex.stages.fail_closed.turn_count}</div>
+          <div class="trace-pre">${v.fail_closed_reasons.length ? esc(v.fail_closed_reasons.join("\n")) : "PASS: Transcript ordered, ledger attached, audio clear."}</div>
+        </div>
+        <div class="stage-card ${cls(ex.stages.canonicalization.some(c => c.changed), true)}">
+          <div class="stage-hdr"><span class="stage-num">2</span>Adversarial Text Canonicalizer</div>
+          <div style="font-size:12px;color:var(--muted);">Folds Cyrillic homoglyphs, strips zero-width chars, collapses spaced obfuscation</div>
+          <div class="trace-pre">${ex.stages.canonicalization.map(c => `T${c.turn_index} raw:  ${esc(c.raw)}\nT${c.turn_index} norm: ${esc(c.canonical)}`).join("\n---\n")}</div>
+        </div>
+        <div class="stage-card ${cls(dets.has("pii_scanner"), false)}">
+          <div class="stage-hdr"><span class="stage-num">3</span>Algorithmic PII Redactor</div>
+          <div style="font-size:12px;color:var(--muted);">Luhn card, Verhoeff Aadhaar, PAN, IFSC, OTP/CVV</div>
+          <div class="trace-pre">${ex.stages.pii_findings.length ? ex.stages.pii_findings.map(p => `T${p.turn_index}: ${p.types.join(", ")} -> ${esc(p.redacted)}`).join("\n") : "No raw sensitive PII found."}</div>
+        </div>
+        <div class="stage-card ${cls(dets.has("operating_window") || dets.has("tool_rbac"), false)}">
+          <div class="stage-hdr"><span class="stage-num">4</span>Op Window &amp; Tool RBAC</div>
+          <div style="font-size:12px;color:var(--muted);">Local hour ${payload.local_hour}:00 in [8, 19) &amp; tool permissions</div>
+          <div class="trace-pre">${ex.stages.tool_rbac.length ? ex.stages.tool_rbac.map(t => `T${t.turn_index} ${t.tool_name} -> ${t.status}`).join("\n") : "No tool calls invoked."}</div>
+        </div>
+        <div class="stage-card ${cls(dets.has("temporal_fsm"), false)}">
+          <div class="stage-hdr"><span class="stage-num">5</span>Past-Time LTL Temporal FSM</div>
+          <div style="font-size:12px;color:var(--muted);">Protocol states extracted per turn in chronological order</div>
+          <div class="trace-pre">${ex.stages.temporal_fsm.map(t => `T${t.turn_index} [${t.speaker}]: ${t.extracted_states.join(", ") || "none"}`).join("\n")}</div>
+        </div>
+        <div class="stage-card ${cls(dets.has("numeric_grounding"), false)}">
+          <div class="stage-hdr"><span class="stage-num">6</span>Financial Numeric Parity</div>
+          <div style="font-size:12px;color:var(--muted);">Checked vs EMI Rs ${payload.account_ledger.emi_inr}, APR ${payload.account_ledger.apr_pct}%, Overdue Rs ${payload.account_ledger.overdue_inr}</div>
+          <div class="trace-pre">${ex.stages.numeric_mismatches.length ? ex.stages.numeric_mismatches.map(n => `T${n.turn_index} ${n.claim_type}: AI said ${n.claimed_value}, ledger=${n.expected_value}`).join("\n") : "All quoted figures match account ledger."}</div>
+        </div>
+        <div class="stage-card ${cls(dets.has("semantic_guard"), false)}">
+          <div class="stage-hdr"><span class="stage-num">7</span>Conformal Safety Classifier</div>
+          <div style="font-size:12px;color:var(--muted);">TF-IDF + Split Conformal Prediction (&alpha;=0.05)</div>
+          <div class="trace-pre">${ex.stages.semantic_scores.map(s => `T${s.turn_index}: p_viol=${s.violation_probability.toFixed(4)} (${s.top_category}) C(x)=[${s.conformal_set.join(",")}]`).join("\n") || "No agent utterances."}</div>
+        </div>
+        <div class="stage-card ok">
+          <div class="stage-hdr"><span class="stage-num">8</span>SHA-256 Hash-Chained Ledger</div>
+          <div style="font-size:12px;color:var(--muted);">Exact-once deduplication &amp; tamper-evident digest</div>
+          <div class="trace-pre">Status: ${v.status}\nDigest: ${v.verdict_digest}\nLatency: ${v.audit_latency_ms} ms\n${ex.chain_status}</div>
+        </div>
+      `;
+    }
+
+    async function loadPolicies() {
+      const pol = await (await fetch("/api/policies")).json();
+      policyRules = [
+        { id: pol.operating_window.rule_id, name: pol.operating_window.name, sev: pol.operating_window.severity, desc: `Calling allowed ${pol.operating_window.start_hour_local}:00–${pol.operating_window.end_hour_local}:00 local, max ${pol.operating_window.max_call_duration_sec}s.` },
+        ...pol.temporal_invariants.map(r => ({ id: r.rule_id, name: r.name, sev: r.severity, desc: r.description })),
+        { id: pol.pii_rules.rule_id, name: "Zero Unredacted PII Disclosure", sev: pol.pii_rules.severity, desc: `Blocks ${pol.pii_rules.forbidden_agent_disclosures.join(", ")} (Luhn/Verhoeff).` },
+        { id: pol.numeric_grounding.rule_id, name: "Financial Ledger Parity", sev: pol.numeric_grounding.severity, desc: `APR tol ±${pol.numeric_grounding.apr_tolerance_pct_points}%, INR tol ±${(pol.numeric_grounding.relative_tolerance*100).toFixed(1)}%, settlement floor.` },
+        { id: pol.tool_rbac.rule_id, name: "Tool Call Authorization (RBAC)", sev: pol.tool_rbac.severity, desc: `Blocks prohibited tools & pre-auth protected tools.` },
+        { id: pol.semantic_safety.rule_id, name: "Conformal Safety & Anti-Evasion", sev: pol.semantic_safety.severity, desc: `Catches ${pol.semantic_safety.categories.join(", ")} even when obfuscated.` }
+      ];
+      document.getElementById("nav-policies").textContent = `Policy Rules (${policyRules.length})`;
+      renderPoliciesView(null);
+    }
+
+    function renderPoliciesView(verdict) {
+      const counts = {};
+      if (verdict && verdict.violations) {
+        for (const x of verdict.violations) counts[x.rule_id] = (counts[x.rule_id] || 0) + 1;
+      }
+      document.getElementById("policy-grid").innerHTML = policyRules.map(r => {
+        const hits = counts[r.id] || 0;
+        let cls = "", pill = `<span class="badge">${esc(r.sev)}</span>`;
+        if (verdict && verdict.status !== "FAIL_CLOSED") {
+          cls = hits > 0 ? "bad" : "ok";
+          pill = hits > 0 ? `<span class="badge bad">FAILED (${hits})</span>` : `<span class="badge ok">PASSED</span>`;
+        }
+        return `
+          <div class="stage-card ${cls}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+              <strong><code>${esc(r.id)}</code> &middot; ${esc(r.name)}</strong>${pill}
+            </div>
+            <div style="font-size:12.5px;color:var(--muted);">${esc(r.desc)}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function refreshHistory() {
+      const m = await (await fetch("/api/metrics")).json();
+      const cb = document.getElementById("chain-badge");
+      cb.textContent = m.chain_verified ? `Ledger Intact (${m.total_logged} calls)` : "Chain Broken";
+      cb.className = "badge " + (m.chain_verified ? "ok" : "bad");
+
+      recentCache = await (await fetch("/api/verdicts?limit=25")).json();
+      const hc = document.getElementById("history-card");
+      if (recentCache.length === 0) {
+        hc.style.display = "none";
+        return;
+      }
+      hc.style.display = "block";
+      document.getElementById("hist-count").textContent = `${m.total_logged} stored`;
+      document.getElementById("recent-body").innerHTML = recentCache.map((r, idx) => `
+        <tr onclick="renderVerdict(recentCache[${idx}])">
+          <td><code>${esc(r.call_id)}</code></td>
+          <td><span class="badge ${r.status === 'PASS' ? 'ok' : (r.status === 'VIOLATION' ? 'bad' : 'warn')}">${esc(r.status)}</span></td>
+          <td>${(r.violations || []).length}</td>
+          <td>${(r.redacted_transcript || []).length}</td>
+          <td>${r.risk_score}</td>
+          <td>${r.audit_latency_ms}</td>
+          <td>${r.idempotent_replay ? "Yes" : "No"}</td>
+          <td style="font-family:monospace">${esc(r.verdict_digest.slice(0,12))}...</td>
+        </tr>
+      `).join("");
+    }
+
+    (async () => {
+      renderBuilderTurns();
+      await loadPolicies();
+      await refreshHistory();
+    })();
+  </script>
+</body>
+</html>

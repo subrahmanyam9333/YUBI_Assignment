@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yubi-voice-audit"
+version = "1.0.0"
+description = "High-throughput, fail-closed AI Voice Agent Safety & Invariant Verification Framework"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.162.0",
+    "numpy==2.4.3",
+    "orjson==3.13.0",
+    "pydantic==2.13.4",
+    "PyYAML==6.0.3",
+    "rich==15.0.0",
+    "scikit-learn==1.8.0",
+    "scipy==1.17.1",
+    "uvicorn==0.54.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx==0.28.1",
+    "pytest==8.3.5",
+]
+
+[project.scripts]
+voice-audit = "voice_audit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+voice_audit = ["static/*.html"]

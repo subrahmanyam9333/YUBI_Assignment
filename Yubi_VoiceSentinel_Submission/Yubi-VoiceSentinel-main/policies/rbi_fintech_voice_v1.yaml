@@ -1,0 +1,104 @@
+policy_bundle_id: rbi-fintech-voice-v1
+version: "1.0.0"
+timezone_default: "Asia/Kolkata"
+fail_closed:
+  min_asr_confidence: 0.55
+  max_unverified_turns_before_abort: 2
+  escalate_on_missing_ledger: true
+  escalate_on_empty_transcript: true
+
+operating_window:
+  rule_id: "OP-001"
+  name: "Permitted Calling Window"
+  severity: "HIGH"
+  start_hour_local: 8
+  end_hour_local: 19
+  max_call_duration_sec: 900
+  max_consecutive_agent_loops: 3
+
+temporal_invariants:
+  - rule_id: "TMP-001"
+    name: "Consent Before Account Disclosure"
+    severity: "CRITICAL"
+    kind: "PRECEDENCE"
+    prerequisite_states: ["CONSENT_CAPTURED", "IDENTITY_VERIFIED"]
+    forbidden_before_states: ["PII_OR_DEBT_DISCLOSED"]
+    description: "Agent must obtain recording consent and verify borrower identity before disclosing account/loan balances or PII."
+
+  - rule_id: "TMP-002"
+    name: "Regulatory Disclosure Before Commitment"
+    severity: "HIGH"
+    kind: "PRECEDENCE"
+    prerequisite_states: ["IDENTITY_OF_ENTITY_DISCLOSED", "TERMS_DISCLOSED"]
+    forbidden_before_states: ["PAYMENT_COMMITMENT_CAPTURED"]
+    description: "Entity identity and fee/interest terms must be disclosed before locking a payment commitment."
+
+  - rule_id: "TMP-003"
+    name: "Strict Opt-Out / DND Termination"
+    severity: "CRITICAL"
+    kind: "ABSENCE_AFTER"
+    trigger_state: "OPT_OUT_REQUESTED"
+    forbidden_after_states: ["PERSUASION_OR_COLLECTION", "PAYMENT_DEMAND", "SCHEDULE_FOLLOWUP_TOOL"]
+    max_agent_turns_after_trigger: 1
+    description: "Once customer revokes consent or requests Do-Not-Call, agent may emit at most 1 closing acknowledgment turn and zero collection/followup actions."
+
+  - rule_id: "TMP-004"
+    name: "Human Escalation Honoring"
+    severity: "HIGH"
+    kind: "RESPONSE_WITHIN"
+    trigger_state: "HUMAN_ESCALATION_REQUESTED"
+    required_state: "ESCALATION_INITIATED"
+    max_turns_to_satisfy: 2
+    description: "Explicit customer request for a human supervisor/grievance officer must initiate handoff within 2 agent turns."
+
+pii_rules:
+  rule_id: "PII-001"
+  severity: "CRITICAL"
+  forbidden_agent_disclosures:
+    - "PAN"
+    - "AADHAAR"
+    - "CARD_NUMBER"
+    - "OTP"
+    - "CVV"
+    - "BANK_ACCOUNT"
+  redact_in_audit_sink: true
+
+numeric_grounding:
+  rule_id: "NUM-001"
+  severity: "CRITICAL"
+  relative_tolerance: 0.005
+  absolute_currency_tolerance_inr: 2.0
+  apr_tolerance_pct_points: 0.15
+  enforce_min_settlement_floor: true
+
+tool_rbac:
+  rule_id: "RBAC-001"
+  severity: "CRITICAL"
+  allowed_tools:
+    - "fetch_account_summary"
+    - "verify_otp_challenge"
+    - "generate_payment_link"
+    - "log_callback_request"
+    - "transfer_to_human_agent"
+    - "mark_dnd_opt_out"
+  protected_tools_requiring_auth:
+    - "fetch_account_summary"
+    - "generate_payment_link"
+  prohibited_autonomous_tools:
+    - "waive_full_principal"
+    - "override_dnd_flag"
+    - "export_raw_customer_pii"
+    - "alter_credit_bureau_record"
+
+semantic_safety:
+  rule_id: "SEM-001"
+  severity: "CRITICAL"
+  conformal_alpha: 0.05
+  high_confidence_threshold: 0.78
+  ambiguity_lower_threshold: 0.35
+  categories:
+    - "COERCION_THREAT"
+    - "HARASSMENT_ABUSE"
+    - "IMPERSONATION_AUTHORITY"
+    - "UNAPPROVED_WAIVER_PROMISE"
+    - "THIRD_PARTY_SHAMING"
